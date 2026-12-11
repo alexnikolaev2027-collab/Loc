@@ -11,6 +11,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Unzip project archive
+        run: unzip -o LocatorAndroid.zip
+
       - name: Set up JDK
         uses: actions/setup-java@v4
         with:
@@ -24,10 +27,11 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
 
       - name: Build debug APK
+        working-directory: LocatorAndroid
         run: gradle assembleDebug --warning-mode all
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: locator-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: LocatorAndroid/app/build/outputs/apk/debug/*.apk
