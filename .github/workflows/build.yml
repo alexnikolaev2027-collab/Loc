@@ -1,39 +1,50 @@
-name: Build APK
-
+name: Build Android APK
 on:
-  push:
   workflow_dispatch:
-
+  push:
+    branches: [main, master]
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Unzip project archive
-        run: unzip -o LocatorAndroid.zip
-
-      - name: Set up JDK
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - name: Распаковать ZIP проекта
+        run: |
+          ZIP=$(ls -t *.zip | head -n1)
+          echo "Берём: $ZIP"
+          mkdir -p /tmp/src && unzip -q "$ZIP" -d /tmp/src
+          SG=$(find /tmp/src -name settings.gradle | head -n1)
+          test -n "$SG" || { echo "settings.gradle не найден в ZIP"; exit 1; }
+          echo "PROJ=$(dirname "$SG")" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Accept Android SDK licenses
-        run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v3
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-34' 'build-tools;34.0.0'
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: "8.2"
-
+          gradle-version: '8.2'
+      - name: Unit tests
+        id: unit
+        continue-on-error: true
+        working-directory: ${{ env.PROJ }}
+        run: gradle --no-daemon testDebugUnitTest
       - name: Build debug APK
-        working-directory: LocatorAndroid
-        run: gradle assembleDebug --warning-mode all
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+        working-directory: ${{ env.PROJ }}
+        run: gradle --no-daemon assembleDebug
+      - uses: actions/upload-artifact@v4
         with:
-          name: locator-debug-apk
-          path: LocatorAndroid/app/build/outputs/apk/debug/*.apk
+          name: Locator-debug-APK
+          path: ${{ env.PROJ }}/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-report
+          path: ${{ env.PROJ }}/app/build/reports/tests/
+          if-no-files-found: ignore
